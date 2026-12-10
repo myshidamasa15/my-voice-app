@@ -91,14 +91,14 @@ with st.sidebar:
     st.session_state.invert_colors = st.checkbox("文字枠の白黒反転", value=st.session_state.invert_colors)
     st.session_state.font_size = st.select_slider("文字サイズ", options=[22, 28, 40, 52, 65], value=st.session_state.font_size)
 
-# --- メイン画面デザイン（ダークモードでも文字色を黒に固定 ＋ 特大マイクボタン） ---
+# --- メイン画面デザイン ---
 box_bg = "#000000" if st.session_state.invert_colors else "#FFFFFF"
 box_fg = "#FFFFFF" if st.session_state.invert_colors else "#222222"
 f_size = st.session_state.font_size
 
 st.markdown(f"""
     <style>
-    /* 画面全体の背景を水色に固定し、文字色をダークモードに左右されないよう黒に固定 */
+    /* 画面全体の背景を水色に固定し、文字色を黒に固定 */
     .stApp {{
         background-color: #E0FFFF !important;
         color: #222222 !important;
@@ -106,7 +106,6 @@ st.markdown(f"""
     .stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp label, .stApp span, .stApp div {{
         color: #222222;
     }}
-    /* サイドバー内は読みやすいように標準色を維持 */
     [data-testid="stSidebar"] {{
         background-color: #F0F8FF !important;
     }}
@@ -114,7 +113,6 @@ st.markdown(f"""
         color: #222222 !important;
     }}
 
-    /* 上部の余白を詰めてスマホで1画面に収まりやすくする */
     .block-container {{
         padding-top: 2.2rem !important;
         padding-bottom: 1rem !important;
@@ -135,7 +133,7 @@ st.markdown(f"""
         word-wrap: break-word !important;
     }}
 
-    /* === 音声入力エリア（マイク・停止ボタン）を極端に大きく、白背景に固定 === */
+    /* === 音声入力エリア（マイク・停止ボタン） === */
     [data-testid="stAudioInput"] > div {{
         min-height: 105px !important;
         padding: 10px 16px !important;
@@ -145,10 +143,15 @@ st.markdown(f"""
         display: flex !important;
         align-items: center !important;
         box-shadow: 0 3px 8px rgba(0, 123, 255, 0.15) !important;
+        overflow: hidden !important;
     }}
 
-    /* 録音開始・停止ボタン自体の特大化 */
-    [data-testid="stAudioInput"] button {{
+    /* 左端の録音開始・停止ボタン（最初のbutton）だけを特大化 */
+    [data-testid="stAudioInput"] > div > button:first-of-type,
+    [data-testid="stAudioInput"] button[aria-label*="Record"],
+    [data-testid="stAudioInput"] button[aria-label*="Stop"],
+    [data-testid="stAudioInput"] button[aria-label*="録音"],
+    [data-testid="stAudioInput"] button[aria-label*="停止"] {{
         width: 82px !important;
         height: 82px !important;
         min-width: 82px !important;
@@ -162,15 +165,31 @@ st.markdown(f"""
         margin-right: 12px !important;
     }}
 
-    /* ボタン内のマイク・停止アイコンを巨大化 */
-    [data-testid="stAudioInput"] button svg {{
+    /* 左端のボタン内のアイコン（SVG）を巨大化 */
+    [data-testid="stAudioInput"] > div > button:first-of-type svg,
+    [data-testid="stAudioInput"] button[aria-label*="Record"] svg,
+    [data-testid="stAudioInput"] button[aria-label*="Stop"] svg,
+    [data-testid="stAudioInput"] button[aria-label*="録音"] svg,
+    [data-testid="stAudioInput"] button[aria-label*="停止"] svg {{
         width: 46px !important;
         height: 46px !important;
         fill: #FF2B2B !important;
         color: #FF2B2B !important;
     }}
 
-    /* 録音時間（00:00）の黒背景を消して見やすい文字に固定 */
+    /* 録音終了後に右上に出る不要なボタン（ダウンロード・ゴミ箱・再生等）を完全に非表示 */
+    [data-testid="stAudioInput"] button:not(:first-of-type),
+    [data-testid="stAudioInput"] button[aria-label*="Download"],
+    [data-testid="stAudioInput"] button[aria-label*="Delete"],
+    [data-testid="stAudioInput"] button[aria-label*="Clear"],
+    [data-testid="stAudioInput"] button[aria-label*="Play"],
+    [data-testid="stAudioInput"] button[aria-label*="ダウンロード"],
+    [data-testid="stAudioInput"] button[aria-label*="削除"],
+    [data-testid="stAudioInput"] button[aria-label*="再生"] {{
+        display: none !important;
+    }}
+
+    /* 録音時間（00:00）の文字スタイル */
     [data-testid="stAudioInput"] time,
     [data-testid="stAudioInput"] span {{
         background-color: transparent !important;
@@ -179,7 +198,7 @@ st.markdown(f"""
         font-weight: bold !important;
     }}
 
-    /* 通常の操作ボタン（コメント削除・ショートカット）を白背景・黒文字・押しやすい高さに固定 */
+    /* 通常の操作ボタン（コメント削除・ショートカット） */
     div.stButton > button {{
         background-color: #FFFFFF !important;
         color: #222222 !important;
@@ -210,34 +229,36 @@ with col_mic:
 with col_clear:
     if st.button("🗑️ コメント削除", use_container_width=True):
         set_display("", "")
-        st.session_state.last_audio = None
         st.session_state.audio_key += 1
         st.rerun()
 
+# 音声が録音されたら文字変換し、マイクバー自体は即座に初期状態へ戻す
 if audio_value is not None:
-    if st.session_state.get("last_audio") != audio_value:
-        st.session_state.last_audio = audio_value
-        recognizer = sr.Recognizer()
-        try:
-            with sr.AudioFile(audio_value) as source:
-                audio_data = recognizer.record(source)
-            
-            raw_text = recognizer.recognize_google(audio_data, language="ja-JP")
-            
-            corrected_text = raw_text
-            for wrong, correct in correction_map.items():
-                corrected_text = corrected_text.replace(wrong, correct)
+    recognizer = sr.Recognizer()
+    try:
+        with sr.AudioFile(audio_value) as source:
+            audio_data = recognizer.record(source)
+        
+        raw_text = recognizer.recognize_google(audio_data, language="ja-JP")
+        
+        corrected_text = raw_text
+        for wrong, correct in correction_map.items():
+            corrected_text = corrected_text.replace(wrong, correct)
 
-            if dest_lang != "ja":
-                translated_text = GoogleTranslator(source=src_lang, target=dest_lang).translate(corrected_text)
-                set_display(translated_text, corrected_text)
-            else:
-                set_display(corrected_text, to_hiragana(corrected_text))
-                
-        except sr.UnknownValueError:
-            set_display("聞き取れませんでした。", "ききとれませんでした。")
-        except Exception as e:
-            set_display(f"エラーが発生しました: {e}", "")
+        if dest_lang != "ja":
+            translated_text = GoogleTranslator(source=src_lang, target=dest_lang).translate(corrected_text)
+            set_display(translated_text, corrected_text)
+        else:
+            set_display(corrected_text, to_hiragana(corrected_text))
+            
+    except sr.UnknownValueError:
+        set_display("聞き取れませんでした。", "ききとれませんでした。")
+    except Exception as e:
+        set_display(f"エラーが発生しました: {e}", "")
+    finally:
+        # 変換完了後、マイク欄を初期状態に戻して不要なボタン表示を防ぎ、すぐ次を録音できるようにする
+        st.session_state.audio_key += 1
+        st.rerun()
 
 # --- メイン表示エリア ---
 col_left, col_right = st.columns([1.2, 1])
@@ -263,7 +284,7 @@ st.markdown("**📋 検査案内ショートカット（タップで切替）**"
 b_col1, b_col2, b_col3, b_col4 = st.columns(4)
 
 with b_col1:
-    if st.button("挨拶", use_container_width=True):
+    if st.button("挨拶 (A)", use_container_width=True):
         set_display(f"こんにちは。放射線技師の{user_name}です。よろしくお願いします。", clear_img=True)
         st.rerun()
     if st.button("文字サイズ確認 (1-3)", use_container_width=True):
@@ -271,25 +292,25 @@ with b_col1:
         st.rerun()
 
 with b_col2:
-    if st.button("白黒反転切替", use_container_width=True):
+    if st.button("白黒反転切替 (4)", use_container_width=True):
         st.session_state.invert_colors = not st.session_state.invert_colors
         img_target = "スライド1" if st.session_state.invert_colors else "スライド2"
         set_display("白黒どっちが見やすいですか？", img_name=img_target)
         st.rerun()
-    if st.button("装置の説明", use_container_width=True):
+    if st.button("装置の説明 (Z)", use_container_width=True):
         set_display("こちらの装置を使って撮影していきます。", img_name="装置")
         st.rerun()
 
 with b_col3:
-    if st.button("胸部撮影ポーズ", use_container_width=True):
+    if st.button("胸部撮影ポーズ (Q)", use_container_width=True):
         set_display("手の甲を腰に付けてください。", img_name="胸部撮影")
         st.rerun()
-    if st.button("息吸い→止め", use_container_width=True):
-        set_display("大きく息を吸って。止めてください。", img_name="息吸い")
+    if st.button("息吸い→止め (W)", use_container_width=True):
+        set_display("大きく息を吸って。", img_name="息吸い")
         st.rerun()
 
 with b_col4:
-    if st.button("楽にしてください ", use_container_width=True):
+    if st.button("楽にしてください (E)", use_container_width=True):
         set_display("楽にしてください。", img_name="楽にする")
         st.rerun()
     if st.button("検査終了 (R) / クリア", use_container_width=True):

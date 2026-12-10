@@ -263,7 +263,7 @@ st.markdown("**📋 検査案内ショートカット（タップで切替）**"
 b_col1, b_col2, b_col3, b_col4 = st.columns(4)
 
 with b_col1:
-    if st.button("挨拶 (A)", use_container_width=True):
+    if st.button("挨拶", use_container_width=True):
         set_display(f"こんにちは。放射線技師の{user_name}です。よろしくお願いします。", clear_img=True)
         st.rerun()
     if st.button("文字サイズ確認 (1-3)", use_container_width=True):
@@ -271,25 +271,25 @@ with b_col1:
         st.rerun()
 
 with b_col2:
-    if st.button("白黒反転切替 (4)", use_container_width=True):
+    if st.button("白黒反転切替", use_container_width=True):
         st.session_state.invert_colors = not st.session_state.invert_colors
         img_target = "スライド1" if st.session_state.invert_colors else "スライド2"
         set_display("白黒どっちが見やすいですか？", img_name=img_target)
         st.rerun()
-    if st.button("装置の説明 (Z)", use_container_width=True):
+    if st.button("装置の説明", use_container_width=True):
         set_display("こちらの装置を使って撮影していきます。", img_name="装置")
         st.rerun()
 
 with b_col3:
-    if st.button("胸部撮影ポーズ (Q)", use_container_width=True):
+    if st.button("胸部撮影ポーズ", use_container_width=True):
         set_display("手の甲を腰に付けてください。", img_name="胸部撮影")
         st.rerun()
-    if st.button("息吸い→止め (W)", use_container_width=True):
-        set_display("大きく息を吸って。", img_name="息吸い")
+    if st.button("息吸い→止め", use_container_width=True):
+        set_display("大きく息を吸って。止めてください。", img_name="息吸い")
         st.rerun()
 
 with b_col4:
-    if st.button("楽にしてください (E)", use_container_width=True):
+    if st.button("楽にしてください ", use_container_width=True):
         set_display("楽にしてください。", img_name="楽にする")
         st.rerun()
     if st.button("検査終了 (R) / クリア", use_container_width=True):

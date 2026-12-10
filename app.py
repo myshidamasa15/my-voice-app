@@ -1,0 +1,207 @@
+import os
+import io
+import time
+import streamlit as st
+import speech_recognition as sr
+from pykakasi import kakasi
+from deep_translator import GoogleTranslator
+from PIL import Image
+
+# --- ページ基本設定 ---
+st.set_page_config(page_title="音声文字変換＋翻訳", layout="wide")
+
+# --- 誤字修正マッピング ---
+correction_map = {
+    "こんにちわ": "こんにちは", "ありがと": "ありがとう", "あざす": "ありがとうございます",
+    "わかった": "分かりました", "ごご": "午後", "形": "肩", "審査": "検査",
+    "代": "台", "モネ": "胸", "群れ": "胸", "今日ぶ": "胸部", "片": "肩",
+    "ショーツ": "装置", "そうですね": "装置", "措置": "装置", "東武": "胸部",
+    "クラブ": "胸部", "サーチ": "装置", "第二": "台に", "時台": "台に",
+    "高知": "装置", "スポンジ": "装置", "トーチ": "装置", "LINE": "台", "当時": "装置",
+}
+
+# --- pykakasi 初期化 ---
+@st.cache_resource
+def get_kakasi():
+    kks = kakasi()
+    return kks
+
+kks = get_kakasi()
+
+def to_hiragana(text):
+    result = kks.convert(text)
+    return "".join([item['hira'] for item in result])
+
+# --- セッション状態の初期化（画面の状態を保持） ---
+if "top_text" not in st.session_state:
+    st.session_state.top_text = "話しかけてください。（通常表示 / 翻訳）"
+if "bottom_text" not in st.session_state:
+    st.session_state.bottom_text = "はなしかけてください。（ひらがな / 原文）"
+if "current_image" not in st.session_state:
+    st.session_state.current_image = None
+if "font_size" not in st.session_state:
+    st.session_state.font_size = 30
+if "invert_colors" not in st.session_state:
+    st.session_state.invert_colors = False
+
+# --- 画像検索ヘルパー関数（拡張子なしでも自動検索） ---
+IMAGE_FOLDER = "images"
+
+def find_image_path(base_name):
+    if not os.path.exists(IMAGE_FOLDER):
+        return None
+    target_no_ext = os.path.splitext(base_name)[0]
+    for f in os.listdir(IMAGE_FOLDER):
+        if os.path.splitext(f)[0] == target_no_ext:
+            return os.path.join(IMAGE_FOLDER, f)
+    return None
+
+# --- テキスト・画像更新関数 ---
+def set_display(top, bottom=None, img_name=None, clear_img=False):
+    st.session_state.top_text = top
+    st.session_state.bottom_text = bottom if bottom is not None else to_hiragana(top)
+    if clear_img:
+        st.session_state.current_image = None
+    elif img_name:
+        st.session_state.current_image = find_image_path(img_name)
+
+# --- サイドバー（オプション設定エリア） ---
+with st.sidebar:
+    st.header("⚙️ オプション設定")
+    
+    # 1. 技師選択
+    user_name = st.selectbox("技師名:", ["南部", "黒田", "小坪", "白江", "吉田"])
+    
+    # 2. 翻訳言語選択
+    languages = {
+        "日本語": "ja", "英語": "en", "中国語": "zh-CN",
+        "韓国語": "ko", "フランス語": "fr", "ドイツ語": "de", "スペイン語": "es"
+    }
+    col_l1, col_l2 = st.columns(2)
+    with col_l1:
+        src_lang_label = st.selectbox("元言語", list(languages.keys()), index=0)
+    with col_l2:
+        dest_lang_label = st.selectbox("翻訳先", list(languages.keys()), index=0)
+    
+    src_lang = languages[src_lang_label]
+    dest_lang = languages[dest_lang_label]
+
+    # 3. 表示入れ替え・反転・文字サイズ
+    swap_positions = st.checkbox("上下の表示を反転", value=False)
+    st.session_state.invert_colors = st.checkbox("白黒反転（ダーク表示）", value=st.session_state.invert_colors)
+    st.session_state.font_size = st.select_slider("文字サイズ", options=[24, 30, 45, 55, 70], value=st.session_state.font_size)
+
+# --- メイン画面デザイン（CSS適用） ---
+bg_color = "#000000" if st.session_state.invert_colors else "#FFFFFF"
+text_color = "#FFFFFF" if st.session_state.invert_colors else "#333333"
+f_size = st.session_state.font_size
+
+st.markdown(f"""
+    <style>
+    .stApp {{
+        background-color: #E0FFFF;
+    }}
+    .text-box {{
+        background-color: {bg_color};
+        color: {text_color};
+        font-size: {f_size}px;
+        font-weight: bold;
+        padding: 20px;
+        border-radius: 10px;
+        border: 2px solid #87CEEB;
+        min-height: 140px;
+        margin-bottom: 12px;
+        line-height: 1.4;
+        word-wrap: break-word;
+    }}
+    </style>
+""", unsafe_allow_html=True)
+
+# --- 音声入力エリア（iPhoneマイク対応） ---
+st.subheader("🎤 音声入力")
+audio_value = st.audio_input("マイクボタンを押して話し、停止ボタンで変換します")
+
+if audio_value is not None:
+    # 前回処理した音声と同じ場合は再実行しない
+    if st.session_state.get("last_audio") != audio_value:
+        st.session_state.last_audio = audio_value
+        recognizer = sr.Recognizer()
+        try:
+            with sr.AudioFile(audio_value) as source:
+                audio_data = recognizer.record(source)
+            
+            raw_text = recognizer.recognize_google(audio_data, language="ja-JP")
+            
+            # 誤字修正
+            corrected_text = raw_text
+            for wrong, correct in correction_map.items():
+                corrected_text = corrected_text.replace(wrong, correct)
+
+            # 翻訳分岐
+            if dest_lang != "ja":
+                translated_text = GoogleTranslator(source=src_lang, target=dest_lang).translate(corrected_text)
+                set_display(translated_text, corrected_text)
+            else:
+                set_display(corrected_text, to_hiragana(corrected_text))
+                
+        except sr.UnknownValueError:
+            set_display("聞き取れませんでした。", "ききとれませんでした。")
+        except Exception as e:
+            set_display(f"エラーが発生しました: {e}", "")
+
+# --- メイン表示エリア（左右分割：左にテキスト上下、右に画像） ---
+col_left, col_right = st.columns([1.2, 1])
+
+with col_left:
+    disp_top = st.session_state.bottom_text if swap_positions else st.session_state.top_text
+    disp_bottom = st.session_state.top_text if swap_positions else st.session_state.bottom_text
+
+    st.markdown(f'<div class="text-box">{disp_top}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="text-box">{disp_bottom}</div>', unsafe_allow_html=True)
+
+with col_right:
+    if st.session_state.current_image and os.path.exists(st.session_state.current_image):
+        img = Image.open(st.session_state.current_image)
+        st.image(img, use_container_width=True)
+    else:
+        st.info("ここに案内画像が表示されます")
+
+# --- 定型文・操作ボタンエリア（キーボードショートカットの代わり） ---
+st.markdown("---")
+st.caption("📋 検査案内ショートカット（タップで切替）")
+
+b_col1, b_col2, b_col3, b_col4 = st.columns(4)
+
+with b_col1:
+    if st.button("挨拶 (A)", use_container_width=True):
+        set_display(f"こんにちは。放射線技師の{user_name}です。よろしくお願いします。", clear_img=True)
+        st.rerun()
+    if st.button("文字サイズ確認 (1-3)", use_container_width=True):
+        set_display("文字の大きさはどれがいいですか？", "モジノオオキサハドレガイイデスカ？", img_name="スライド2")
+        st.rerun()
+
+with b_col2:
+    if st.button("白黒反転切替 (4)", use_container_width=True):
+        st.session_state.invert_colors = not st.session_state.invert_colors
+        img_target = "スライド1" if st.session_state.invert_colors else "スライド2"
+        set_display("白黒どっちが見やすいですか？", img_name=img_target)
+        st.rerun()
+    if st.button("装置の説明 (Z)", use_container_width=True):
+        set_display("こちらの装置を使って撮影していきます。", img_name="装置")
+        st.rerun()
+
+with b_col3:
+    if st.button("胸部撮影ポーズ (Q)", use_container_width=True):
+        set_display("手の甲を腰に付けてください。", img_name="胸部撮影")
+        st.rerun()
+    if st.button("息吸い→止め (W)", use_container_width=True):
+        set_display("大きく息を吸って。", img_name="息吸い")
+        st.rerun()
+
+with b_col4:
+    if st.button("楽にしてください (E)", use_container_width=True):
+        set_display("楽にしてください。", img_name="楽にする")
+        st.rerun()
+    if st.button("検査終了 (R) / クリア", use_container_width=True):
+        set_display("これで検査は終わりです。お疲れ様でした。", clear_img=True)
+        st.rerun()

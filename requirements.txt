@@ -1,0 +1,5 @@
+streamlit
+SpeechRecognition
+pykakasi
+deep-translator
+Pillow

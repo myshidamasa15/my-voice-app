@@ -91,7 +91,7 @@ with st.sidebar:
     st.session_state.invert_colors = st.checkbox("白黒反転（ダーク表示）", value=st.session_state.invert_colors)
     st.session_state.font_size = st.select_slider("文字サイズ", options=[24, 30, 45, 55, 70], value=st.session_state.font_size)
 
-# --- メイン画面デザイン（CSS適用） ---
+# --- メイン画面デザイン（特大マイクボタン＋テキスト枠CSS） ---
 bg_color = "#000000" if st.session_state.invert_colors else "#FFFFFF"
 text_color = "#FFFFFF" if st.session_state.invert_colors else "#333333"
 f_size = st.session_state.font_size
@@ -114,22 +114,78 @@ st.markdown(f"""
         line-height: 1.4;
         word-wrap: break-word;
     }}
+
+    /* === 音声入力エリア（マイク・停止ボタン）を極端に大きくするCSS === */
+    [data-testid="stAudioInput"] > div {{
+        min-height: 110px !important;
+        padding: 12px 20px !important;
+        border-radius: 18px !important;
+        border: 3px solid #007BFF !important;
+        background-color: #FFFFFF !important;
+        display: flex !important;
+        align-items: center !important;
+        box-shadow: 0 4px 10px rgba(0, 123, 255, 0.15) !important;
+    }}
+
+    /* 録音開始・停止ボタン自体のサイズ拡大 */
+    [data-testid="stAudioInput"] button {{
+        width: 84px !important;
+        height: 84px !important;
+        min-width: 84px !important;
+        min-height: 84px !important;
+        border-radius: 50% !important;
+        background-color: #FFEBEB !important;
+        border: 3px solid #FF4B4B !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        margin-right: 12px !important;
+        transition: transform 0.1s ease !important;
+    }}
+
+    [data-testid="stAudioInput"] button:active {{
+        transform: scale(0.94) !important;
+    }}
+
+    /* ボタン内のマイク・停止アイコン（SVG）を巨大化 */
+    [data-testid="stAudioInput"] button svg {{
+        width: 48px !important;
+        height: 48px !important;
+        fill: #FF2B2B !important;
+        color: #FF2B2B !important;
+    }}
+
+    /* 録音時間（00:00）の文字も大きく見やすく */
+    [data-testid="stAudioInput"] time,
+    [data-testid="stAudioInput"] span {{
+        font-size: 22px !important;
+        font-weight: bold !important;
+    }}
+
+    /* コメント削除ボタンも高さ・文字サイズを大きく揃える */
+    div[data-testid="stColumn"]:nth-of-type(2) button {{
+        min-height: 110px !important;
+        font-size: 22px !important;
+        font-weight: bold !important;
+        border-radius: 18px !important;
+        border: 2px solid #888888 !important;
+    }}
     </style>
 """, unsafe_allow_html=True)
 
-# --- 音声入力エリア（マイク入力の隣に削除ボタンを配置） ---
-st.subheader("🎤 音声入力")
+# --- 音声入力エリア（特大マイク入力 ＋ 特大削除ボタン） ---
+st.subheader("🎤 音声入力（赤いマイクボタンを押して話す）")
 
-col_mic, col_clear = st.columns([4, 1], vertical_alignment="bottom")
+col_mic, col_clear = st.columns([3.5, 1.2], vertical_alignment="bottom")
 
 with col_mic:
     audio_value = st.audio_input(
-        "マイクを押して話す、停止ボタンで変換します",
+        "赤い丸ボタンを押して話し、四角（停止）ボタンで変換します",
         key=f"mic_input_{st.session_state.audio_key}"
     )
 
 with col_clear:
-    if st.button("🗑️ コメント削除", use_container_width=True):
+    if st.button("🗑️\nコメント削除", use_container_width=True):
         set_display("", "")
         st.session_state.last_audio = None
         st.session_state.audio_key += 1  # マイクバーも初期状態に戻す

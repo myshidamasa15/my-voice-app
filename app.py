@@ -23,12 +23,13 @@ correction_map = {
 # --- pykakasi 初期化 ---
 @st.cache_resource
 def get_kakasi():
-    kks = kakasi()
-    return kks
+    return kakasi()
 
 kks = get_kakasi()
 
 def to_hiragana(text):
+    if not text:
+        return ""
     result = kks.convert(text)
     return "".join([item['hira'] for item in result])
 
@@ -43,8 +44,10 @@ if "font_size" not in st.session_state:
     st.session_state.font_size = 30
 if "invert_colors" not in st.session_state:
     st.session_state.invert_colors = False
+if "audio_key" not in st.session_state:
+    st.session_state.audio_key = 0  # マイク録音欄リセット用キー
 
-# --- 画像検索ヘルパー関数（拡張子なしでも自動検索） ---
+# --- 画像検索ヘルパー関数 ---
 IMAGE_FOLDER = "images"
 
 def find_image_path(base_name):
@@ -69,10 +72,8 @@ def set_display(top, bottom=None, img_name=None, clear_img=False):
 with st.sidebar:
     st.header("⚙️ オプション設定")
     
-    # 1. 技師選択
     user_name = st.selectbox("技師名:", ["南部", "黒田", "小坪", "白江", "吉田"])
     
-    # 2. 翻訳言語選択
     languages = {
         "日本語": "ja", "英語": "en", "中国語": "zh-CN",
         "韓国語": "ko", "フランス語": "fr", "ドイツ語": "de", "スペイン語": "es"
@@ -86,7 +87,6 @@ with st.sidebar:
     src_lang = languages[src_lang_label]
     dest_lang = languages[dest_lang_label]
 
-    # 3. 表示入れ替え・反転・文字サイズ
     swap_positions = st.checkbox("上下の表示を反転", value=False)
     st.session_state.invert_colors = st.checkbox("白黒反転（ダーク表示）", value=st.session_state.invert_colors)
     st.session_state.font_size = st.select_slider("文字サイズ", options=[24, 30, 45, 55, 70], value=st.session_state.font_size)
@@ -117,12 +117,25 @@ st.markdown(f"""
     </style>
 """, unsafe_allow_html=True)
 
-# --- 音声入力エリア（iPhoneマイク対応） ---
+# --- 音声入力エリア（マイク入力の隣に削除ボタンを配置） ---
 st.subheader("🎤 音声入力")
-audio_value = st.audio_input("マイクボタンを押して話し、停止ボタンで変換します")
+
+col_mic, col_clear = st.columns([4, 1], vertical_alignment="bottom")
+
+with col_mic:
+    audio_value = st.audio_input(
+        "マイクを押して話す、停止ボタンで変換します",
+        key=f"mic_input_{st.session_state.audio_key}"
+    )
+
+with col_clear:
+    if st.button("🗑️ コメント削除", use_container_width=True):
+        set_display("", "")
+        st.session_state.last_audio = None
+        st.session_state.audio_key += 1  # マイクバーも初期状態に戻す
+        st.rerun()
 
 if audio_value is not None:
-    # 前回処理した音声と同じ場合は再実行しない
     if st.session_state.get("last_audio") != audio_value:
         st.session_state.last_audio = audio_value
         recognizer = sr.Recognizer()
@@ -132,12 +145,10 @@ if audio_value is not None:
             
             raw_text = recognizer.recognize_google(audio_data, language="ja-JP")
             
-            # 誤字修正
             corrected_text = raw_text
             for wrong, correct in correction_map.items():
                 corrected_text = corrected_text.replace(wrong, correct)
 
-            # 翻訳分岐
             if dest_lang != "ja":
                 translated_text = GoogleTranslator(source=src_lang, target=dest_lang).translate(corrected_text)
                 set_display(translated_text, corrected_text)
@@ -166,7 +177,7 @@ with col_right:
     else:
         st.info("ここに案内画像が表示されます")
 
-# --- 定型文・操作ボタンエリア（キーボードショートカットの代わり） ---
+# --- 定型文・操作ボタンエリア ---
 st.markdown("---")
 st.caption("📋 検査案内ショートカット（タップで切替）")
 

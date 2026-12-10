@@ -33,7 +33,7 @@ def to_hiragana(text):
     result = kks.convert(text)
     return "".join([item['hira'] for item in result])
 
-# --- セッション状態の初期化（画面の状態を保持） ---
+# --- セッション状態の初期化 ---
 if "top_text" not in st.session_state:
     st.session_state.top_text = "話しかけてください。（通常表示 / 翻訳）"
 if "bottom_text" not in st.session_state:
@@ -41,11 +41,11 @@ if "bottom_text" not in st.session_state:
 if "current_image" not in st.session_state:
     st.session_state.current_image = None
 if "font_size" not in st.session_state:
-    st.session_state.font_size = 30
+    st.session_state.font_size = 28
 if "invert_colors" not in st.session_state:
     st.session_state.invert_colors = False
 if "audio_key" not in st.session_state:
-    st.session_state.audio_key = 0  # マイク録音欄リセット用キー
+    st.session_state.audio_key = 0
 
 # --- 画像検索ヘルパー関数 ---
 IMAGE_FOLDER = "images"
@@ -88,51 +88,71 @@ with st.sidebar:
     dest_lang = languages[dest_lang_label]
 
     swap_positions = st.checkbox("上下の表示を反転", value=False)
-    st.session_state.invert_colors = st.checkbox("白黒反転（ダーク表示）", value=st.session_state.invert_colors)
-    st.session_state.font_size = st.select_slider("文字サイズ", options=[24, 30, 45, 55, 70], value=st.session_state.font_size)
+    st.session_state.invert_colors = st.checkbox("文字枠の白黒反転", value=st.session_state.invert_colors)
+    st.session_state.font_size = st.select_slider("文字サイズ", options=[22, 28, 40, 52, 65], value=st.session_state.font_size)
 
-# --- メイン画面デザイン（特大マイクボタン＋テキスト枠CSS） ---
-bg_color = "#000000" if st.session_state.invert_colors else "#FFFFFF"
-text_color = "#FFFFFF" if st.session_state.invert_colors else "#333333"
+# --- メイン画面デザイン（ダークモードでも文字色を黒に固定 ＋ 特大マイクボタン） ---
+box_bg = "#000000" if st.session_state.invert_colors else "#FFFFFF"
+box_fg = "#FFFFFF" if st.session_state.invert_colors else "#222222"
 f_size = st.session_state.font_size
 
 st.markdown(f"""
     <style>
+    /* 画面全体の背景を水色に固定し、文字色をダークモードに左右されないよう黒に固定 */
     .stApp {{
-        background-color: #E0FFFF;
+        background-color: #E0FFFF !important;
+        color: #222222 !important;
     }}
-    .text-box {{
-        background-color: {bg_color};
-        color: {text_color};
-        font-size: {f_size}px;
-        font-weight: bold;
-        padding: 20px;
-        border-radius: 10px;
-        border: 2px solid #87CEEB;
-        min-height: 140px;
-        margin-bottom: 12px;
-        line-height: 1.4;
-        word-wrap: break-word;
+    .stApp h1, .stApp h2, .stApp h3, .stApp p, .stApp label, .stApp span, .stApp div {{
+        color: #222222;
+    }}
+    /* サイドバー内は読みやすいように標準色を維持 */
+    [data-testid="stSidebar"] {{
+        background-color: #F0F8FF !important;
+    }}
+    [data-testid="stSidebar"] * {{
+        color: #222222 !important;
     }}
 
-    /* === 音声入力エリア（マイク・停止ボタン）を極端に大きくするCSS === */
+    /* 上部の余白を詰めてスマホで1画面に収まりやすくする */
+    .block-container {{
+        padding-top: 2.2rem !important;
+        padding-bottom: 1rem !important;
+    }}
+
+    /* テキスト表示枠 */
+    .text-box {{
+        background-color: {box_bg} !important;
+        color: {box_fg} !important;
+        font-size: {f_size}px !important;
+        font-weight: bold !important;
+        padding: 16px !important;
+        border-radius: 12px !important;
+        border: 2px solid #87CEEB !important;
+        min-height: 115px !important;
+        margin-bottom: 10px !important;
+        line-height: 1.35 !important;
+        word-wrap: break-word !important;
+    }}
+
+    /* === 音声入力エリア（マイク・停止ボタン）を極端に大きく、白背景に固定 === */
     [data-testid="stAudioInput"] > div {{
-        min-height: 110px !important;
-        padding: 12px 20px !important;
-        border-radius: 18px !important;
+        min-height: 105px !important;
+        padding: 10px 16px !important;
+        border-radius: 16px !important;
         border: 3px solid #007BFF !important;
         background-color: #FFFFFF !important;
         display: flex !important;
         align-items: center !important;
-        box-shadow: 0 4px 10px rgba(0, 123, 255, 0.15) !important;
+        box-shadow: 0 3px 8px rgba(0, 123, 255, 0.15) !important;
     }}
 
-    /* 録音開始・停止ボタン自体のサイズ拡大 */
+    /* 録音開始・停止ボタン自体の特大化 */
     [data-testid="stAudioInput"] button {{
-        width: 84px !important;
-        height: 84px !important;
-        min-width: 84px !important;
-        min-height: 84px !important;
+        width: 82px !important;
+        height: 82px !important;
+        min-width: 82px !important;
+        min-height: 82px !important;
         border-radius: 50% !important;
         background-color: #FFEBEB !important;
         border: 3px solid #FF4B4B !important;
@@ -140,55 +160,58 @@ st.markdown(f"""
         align-items: center !important;
         justify-content: center !important;
         margin-right: 12px !important;
-        transition: transform 0.1s ease !important;
     }}
 
-    [data-testid="stAudioInput"] button:active {{
-        transform: scale(0.94) !important;
-    }}
-
-    /* ボタン内のマイク・停止アイコン（SVG）を巨大化 */
+    /* ボタン内のマイク・停止アイコンを巨大化 */
     [data-testid="stAudioInput"] button svg {{
-        width: 48px !important;
-        height: 48px !important;
+        width: 46px !important;
+        height: 46px !important;
         fill: #FF2B2B !important;
         color: #FF2B2B !important;
     }}
 
-    /* 録音時間（00:00）の文字も大きく見やすく */
+    /* 録音時間（00:00）の黒背景を消して見やすい文字に固定 */
     [data-testid="stAudioInput"] time,
     [data-testid="stAudioInput"] span {{
-        font-size: 22px !important;
+        background-color: transparent !important;
+        color: #222222 !important;
+        font-size: 20px !important;
         font-weight: bold !important;
     }}
 
-    /* コメント削除ボタンも高さ・文字サイズを大きく揃える */
-    div[data-testid="stColumn"]:nth-of-type(2) button {{
-        min-height: 110px !important;
-        font-size: 22px !important;
+    /* 通常の操作ボタン（コメント削除・ショートカット）を白背景・黒文字・押しやすい高さに固定 */
+    div.stButton > button {{
+        background-color: #FFFFFF !important;
+        color: #222222 !important;
+        border: 2px solid #87CEEB !important;
+        border-radius: 12px !important;
+        min-height: 52px !important;
+        font-size: 17px !important;
         font-weight: bold !important;
-        border-radius: 18px !important;
-        border: 2px solid #888888 !important;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.08) !important;
+    }}
+    div.stButton > button:active {{
+        background-color: #E6F3FF !important;
     }}
     </style>
 """, unsafe_allow_html=True)
 
-# --- 音声入力エリア（特大マイク入力 ＋ 特大削除ボタン） ---
-st.subheader("🎤 音声入力（赤いマイクボタンを押して話す）")
+# --- 音声入力エリア ---
+st.markdown("### 🎤 音声入力")
 
 col_mic, col_clear = st.columns([3.5, 1.2], vertical_alignment="bottom")
 
 with col_mic:
     audio_value = st.audio_input(
-        "赤い丸ボタンを押して話し、四角（停止）ボタンで変換します",
+        "赤いボタンを押して話す → 四角ボタンで変換",
         key=f"mic_input_{st.session_state.audio_key}"
     )
 
 with col_clear:
-    if st.button("🗑️\nコメント削除", use_container_width=True):
+    if st.button("🗑️ コメント削除", use_container_width=True):
         set_display("", "")
         st.session_state.last_audio = None
-        st.session_state.audio_key += 1  # マイクバーも初期状態に戻す
+        st.session_state.audio_key += 1
         st.rerun()
 
 if audio_value is not None:
@@ -216,7 +239,7 @@ if audio_value is not None:
         except Exception as e:
             set_display(f"エラーが発生しました: {e}", "")
 
-# --- メイン表示エリア（左右分割：左にテキスト上下、右に画像） ---
+# --- メイン表示エリア ---
 col_left, col_right = st.columns([1.2, 1])
 
 with col_left:
@@ -235,7 +258,7 @@ with col_right:
 
 # --- 定型文・操作ボタンエリア ---
 st.markdown("---")
-st.caption("📋 検査案内ショートカット（タップで切替）")
+st.markdown("**📋 検査案内ショートカット（タップで切替）**")
 
 b_col1, b_col2, b_col3, b_col4 = st.columns(4)
 
